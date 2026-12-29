@@ -1,0 +1,99 @@
+*{box-sizing:border-box}
+body{margin:0;background:#252035;color:#fff4e1;font-family:system-ui,sans-serif}
+main{position:relative;width:100%;height:100dvh;overflow:hidden;isolation:isolate}
+canvas,.labels{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+canvas{z-index:-2}
+.labels{pointer-events:none;z-index:-1}
+.entry:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 35%,#24182d70 100%),linear-gradient(#19132f65,transparent 27%)}
+button,input{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;background:#ffffff12;border:1px solid #ffffff28;gap:9px;border-radius:15px;min-height:46px;transition:background .2s,transform .2s}
+button:disabled{opacity:.65;cursor:default}
+button:hover:not(:disabled){background:#ffffff29;transform:translateY(-2px)}
+button:focus-visible,input:focus-visible{outline:2px solid #ffbd75;outline-offset:3px}
+svg{width:21px;height:21px}
+header{display:flex;align-items:center;position:absolute;inset:0 0 auto;gap:22px;padding:clamp(16px,4vh,42px) 5vw}
+.brand,.count{display:flex;align-items:center;gap:10px;text-shadow:0 2px 9px #221532}
+.brand{font-size:26px;letter-spacing:-1px;font-weight:800}
+.brand svg{width:32px;height:32px;stroke:#ff9a4a;color:#ff9947}
+.invite,.preview button,footer,aside,.help,.notice,.stick{background:#211b2ee8;backdrop-filter:blur(16px);border:1px solid #ffffff26;box-shadow:0 6px 22px #130b2926}
+.invite{margin-left:auto;padding:0 20px;border-radius:25px;font-size:14px;font-weight:600}
+.welcome{display:grid;grid-template-columns:52.6% auto;height:100%;align-items:center}
+.preview{position:relative;height:100%;display:flex;align-items:center;justify-content:space-between;padding:0 8%}
+.preview button{border-radius:50%;width:48px;height:48px}
+.preview span{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);padding:6px 16px;border-radius:20px;background:#251d2ec9;font-size:18px;font-weight:700;text-shadow:0 2px 6px #1c1425}
+.panel{background:linear-gradient(135deg,#302438f5,#201b2cf7);border-radius:28px;border:1px solid #fff4e729;padding:clamp(24px,3.2vw,48px);box-shadow:0 22px 75px #170f2761;width:min(87%,470px);justify-self:center}
+.eyebrow{display:flex;align-items:center;gap:9px;font-size:14px;color:#ffc78c;font-weight:600}
+i{width:8px;height:8px;border-radius:50%;background:#ffa257;box-shadow:0 0 15px #f97144}
+h1{margin:12px 0 32px;letter-spacing:-.055em;font-size:clamp(30px,3vw,42px);line-height:1.1;font-weight:800}
+label,.choose{display:block;font-weight:600;margin-bottom:11px;font-size:15px}
+input{width:100%;min-width:0;background:#1513219c;border:1px solid #ffffff26;border-radius:13px;padding:15px 16px;font-size:16px}
+input::placeholder{color:#bbb2c6}
+.choose{margin-top:24px}
+.options{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.options button{font-size:clamp(20px,2vw,28px);padding:0;aspect-ratio:1;border-radius:13px;min-height:0}
+.options [aria-pressed=true]{background:#ff945935;border-color:#ffab6a;box-shadow:0 0 0 1px #ffab6a}
+.primary,.primary:hover:not(:disabled),footer .active,footer .active:hover:not(:disabled),aside form button{background:#ffab64;color:#301a1a;font-weight:750;border:0}
+.primary{width:100%;margin-top:30px;min-height:56px;font-size:17px}
+.primary:hover:not(:disabled){background:#ffc285}
+p{font-size:15px;color:#ffcb9a}
+.tag{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;max-width:220px;text-overflow:ellipsis;overflow:hidden;padding:5px 12px;background:#1e192bdf;font-weight:600;font-size:14px;border-radius:10px;border:1px solid #ffffff33}
+.tag.talk{border-color:#8eeeb3;color:#a6ffc5}
+.help,.notice{position:absolute;left:50%;transform:translateX(-50%);border-radius:20px;text-align:center;font-size:14px;padding:10px 18px;white-space:nowrap}
+.help{top:12vh}
+.help b{margin-left:14px}
+.notice{bottom:110px;white-space:normal}
+footer{position:absolute;display:flex;gap:10px;bottom:clamp(16px,4vh,38px);left:50%;transform:translateX(-50%);padding:10px;border-radius:23px}
+footer button,aside button{width:48px;position:relative;flex-shrink:0}
+footer button:last-child{color:#ffada3}
+small{position:absolute;top:-6px;right:-5px;background:#ffad65;color:#251319;border-radius:12px;padding:3px 7px}
+aside{position:absolute;right:4vw;bottom:14vh;width:min(360px,92vw);height:min(480px,65vh);border-radius:24px;padding:18px;display:flex;flex-direction:column}
+.title,aside form{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.title{font-weight:700;font-size:19px}
+.title button{background:transparent;border:0}
+.messages{flex:1;overflow:auto;overflow-wrap:anywhere;padding:8px 0}
+.messages div{margin-bottom:16px}
+.messages strong{display:block;font-size:14px;color:#ffb46a;margin-bottom:4px}
+.stick{display:none}
+@media(pointer:coarse){
+  .stick{display:grid;place-items:center;position:absolute;bottom:120px;left:20px;border-radius:50%;height:100px;width:100px;touch-action:none}
+  .stick svg{transform:translate(var(--x,0),var(--z,0))}
+  .help{display:none}
+}
+@media(max-aspect-ratio: 86/100){
+  header{gap:12px;padding:16px 4vw}
+  .brand{font-size:21px;gap:4px}
+  .brand svg{width:25px}
+  .invite{font-size:12px;padding:0 12px;min-height:39px;gap:5px}
+  .count{font-size:13px;gap:4px}
+  .welcome{display:block}
+  .preview{height:49%;padding:7vh 9vw 0}
+  .preview span{bottom:1%}
+  .panel{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);width:min(92vw,420px);padding:20px}
+  .eyebrow,.help{display:none}
+  h1{margin:0 0 18px;font-size:28px}
+  .choose{margin-top:16px}
+  .primary{margin-top:18px;min-height:48px}
+  .options button{font-size:24px}
+  footer{gap:6px}
+  aside{bottom:100px;right:4vw;width:92vw}
+  .notice{width:90%}
+}
+@media(max-height:720px){
+  .panel{padding:18px 22px}
+  h1{margin:5px 0 16px;font-size:28px}
+  .choose{margin-top:14px}
+  .primary{margin-top:18px;min-height:46px}
+  input{padding:11px}
+  .preview span{bottom:6%}
+  .help{display:none}
+}
+@media(max-height:520px){
+  .entry{overflow:auto}
+  .welcome{min-height:435px;padding-top:55px}
+  .panel{padding:12px 20px}
+  .options button{max-height:44px}
+  .eyebrow{display:none}
+  header{padding:7px 4vw}
+  aside{bottom:80px}
+  footer{bottom:8px;padding:5px}
+}
