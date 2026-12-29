@@ -1,7 +1,8 @@
 import * as T from "three";
 import {animal} from "./animals";
 import {forest} from "./forest";
-import {Player,seats,logs} from "./model";
+import {Player,seats,logs,animals,Action,Motion} from "./model";
+import {water} from "./water";
 import {whiteboard} from "./board";
 
 function collide(x:number,z:number){
@@ -23,10 +24,11 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(45,1,.05,115);
   const animate=forest(scene);
+  const lake=water(scene);
   const board=whiteboard();
   board.group.visible=false;
   scene.add(board.group);
-  const models=Array.from({length:6},(_,i)=>animal(i));
+  const models=animals.map((_,i)=>animal(i));
   const preview=new T.Group();
   scene.add(preview);
   const wood = new T.Mesh(new T.CylinderGeometry(.99,1.12,1.55,16),new T.MeshStandardMaterial({color:0x613626}));
@@ -44,6 +46,27 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   let speaking=(id:string)=>false;
   let onSeat=(seat:number)=>{};
   let paused=false;
+  let sendAction=(action:Action)=>{};
+  let footstep=(distance:number)=>{};
+  const jumps=new Map<string,number>();
+  const throws=new Map<string,number>();
+  const walked=new Map<string,number>();
+  function animateAction(id:string,m:Motion){
+    const now=performance.now()/1000;
+    if(m.action==="jump") jumps.set(id,now);
+    else {
+      throws.set(id,now);
+      lake.toss(m,now+.18);
+    }
+  }
+  function action(type:Action){
+    if(!me || paused) return;
+    const now=performance.now()/1000;
+    if(now-(jumps.get(me.id)??-2)<.8 || now-(throws.get(me.id)??-2)<.95) return;
+    if(me.seat>=0) seat();
+    animateAction(me.id,{action:type,x:me.x,z:me.z,yaw:me.yaw});
+    sendAction(type);
+  }
   let selected=0, angle=0, pitch=.42;
   const keys=new Set<string>();
   const stick={x:0,z:0};
@@ -56,7 +79,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   resize();
   window.addEventListener("resize",resize);
   function seat(){
-    if(!me) return;
+    if(!me || performance.now()/1000-(jumps.get(me.id)??-2)<.8) return;
     if(me.seat>=0){
       const a=logs[Math.floor(me.seat/2)];
       me.x-=Math.round(72*Math.sin(a));
@@ -78,6 +101,11 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     if(event.type==="keyup"){keys.delete(event.code);return}
     if(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     if(paused) return;
+    if(me && (event.code==="Space" || event.code==="KeyF")){
+      event.preventDefault();
+      if(!event.repeat) action(event.code==="Space"?"jump":"throw");
+      return;
+    }
     keys.add(event.code);
     if(event.code==="KeyE" && !event.repeat) seat();
   };
@@ -96,12 +124,15 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     me=self;
     preview.visible=!me;
     board.group.visible=!!me;
-    if(!me) board.reset();
+    if(!me){board.reset();lake.reset();reset()}
     for(const [id,c] of cast){
       if(players.some(p=>p.id===id)) continue;
       scene.remove(c.body);
       c.label.remove();
       cast.delete(id);
+      jumps.delete(id);
+      throws.delete(id);
+      walked.delete(id);
     }
     for(const p of players){
       const player=p.id===me?.id?me:p;
@@ -148,6 +179,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     const t=now/1000,dt=Math.min(.06,(now-last)/1000);
     last=now;
     animate(t);
+    lake.animate(t,!!me);
     if(!me){
       const mobile=camera.aspect<.86;
       const d=mobile?7:6;
@@ -163,7 +195,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     }else{
       move(dt);
       if(me.roast) me.roast=Math.min(60000,me.roast+Math.round(dt*1000));
-      const size=T.MathUtils.clamp(10.6/camera.aspect,9.6,16);
+      const size=T.MathUtils.clamp(11.4/camera.aspect,10.6,16);
       const elevation=Math.max(pitch,Math.acos(Math.min(1,9.4/size)));
       target.lerp(point.set(me.x/320,1.05,me.z/320),1-Math.exp(-dt*6));
       camera.position.set(Math.sin(angle)*Math.cos(elevation),Math.sin(elevation),Math.cos(angle)*Math.cos(elevation)).multiplyScalar(size).add(target);
@@ -172,15 +204,28 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
       for(const c of cast.values()){
         const p=c.player, sitting=p.seat>=0;
         const speed=Math.hypot(p.x/100-c.body.position.x,p.z/100-c.body.position.z);
-        c.body.position.lerp(point.set(p.x/100,sitting?.51:0,p.z/100),1-Math.exp(-dt*(p===me?30:10)));
+        const jump=Math.max(0,(t-(jumps.get(p.id)??-2))/.8);
+        const air=jump<1?4*jump*(1-jump):0;
+        const throwTime=Math.max(0,t-(throws.get(p.id)??-2));
+        const toss=throwTime<.52?Math.sin(throwTime*Math.PI/.52):0;
+        const beforeX=c.body.position.x,beforeZ=c.body.position.z;
+        c.body.position.lerp(point.set(p.x/100,0,p.z/100),1-Math.exp(-dt*(p===me?30:10)));
+        c.body.position.y=sitting?.51:air*1.12;
+        if(speed>.06 && !sitting && !air && speed<1.65){
+          const stride=(walked.get(p.id)??.45)+Math.hypot(c.body.position.x-beforeX,c.body.position.z-beforeZ);
+          if(stride>=.68){
+            footstep(Math.hypot(p.x-me.x,p.z-me.z)/100);
+            walked.set(p.id,0);
+          }else walked.set(p.id,stride);
+        }else if(air || sitting || speed<.02) walked.delete(p.id);
         c.body.rotation.y=p.yaw/100;
         const talking=!!p.mic && speaking(p.id);
-        c.animate(t,speed>.06&&!sitting,sitting,p.roast,talking);
+        c.animate(t,speed>.06&&!sitting&&!air,sitting,p.roast,talking,air,toss);
         c.label.classList.toggle("talk",talking);
         c.label.classList.toggle("mic-on",!!p.mic);
         c.label.title=!p.mic?"Микрофон выключен":talking?"Говорит":"Микрофон включён";
         point.copy(c.body.position);
-        point.y+=p.avatar===2?2.56:2.19;
+        point.y+=c.height;
         point.project(camera);
         c.label.style.left=(point.x+1)*50+"%";
         c.label.style.top=(1-point.y)*50+"%";
@@ -192,9 +237,14 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   renderer.setAnimationLoop(tick);
   return {
     select(i:number){preview.remove(models[selected].body);selected=i;preview.add(models[i].body)},
-    sync,stick,seat,board,
+    sync,stick,seat,board,action,animateAction,
     controls(active:boolean){paused=!active;reset()},
-    connect(meter:(id:string)=>boolean,update:(seat:number)=>void){speaking=meter;onSeat=update},
+    connect(meter:(id:string)=>boolean,update:(seat:number)=>void,send:(action:Action)=>void,step:(distance:number)=>void){
+      speaking=meter;
+      onSeat=update;
+      sendAction=send;
+      footstep=step;
+    },
     dispose(){
       renderer.setAnimationLoop(null);
       window.removeEventListener("resize",resize);

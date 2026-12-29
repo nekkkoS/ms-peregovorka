@@ -1,4 +1,6 @@
-export const animals = ["Лис", "Медведь", "Заяц", "Енот", "Кот", "Панда"];
+export const animals = ["Лис", "Медведь", "Заяц", "Енот", "Кот", "Панда", "Волк", "Олень", "Пингвин", "Сова", "Снеговик", "Звездочёт"];
+export type Action = "jump" | "throw";
+export type Motion = {action:Action; x:number; z:number; yaw:number};
 export type Player = {
   name:string; id:string; avatar:number; x:number; z:number; yaw:number; seat:number; mic:boolean; roast:number;
 };

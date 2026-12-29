@@ -1,9 +1,9 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {Flame,ChevronLeft,ChevronRight,Users,Link2,Mic,MicOff,Volume2,VolumeX,LogOut,MessageCircle,Send,Armchair,X,Check,Footprints,Presentation} from "lucide-react";
+import {Flame,ChevronLeft,ChevronRight,Users,Link2,Mic,MicOff,Volume2,VolumeX,LogOut,MessageCircle,Send,Armchair,X,Check,Footprints,Presentation,ArrowUpFromLine,Orbit} from "lucide-react";
 import {effects} from "./effects";
 import {Editor} from "./board";
-import {animals,Chat,Player,BoardChange} from "./model";
+import {animals,Chat,Player,BoardChange,Action} from "./model";
 import {sceneView} from "./scene";
 import {voice} from "./voice";
 
@@ -69,12 +69,14 @@ export default function Camp(){
   }
   function join(){
     if(!ready || !name.trim() || session.current) return;
+    ambient.current?.tap();
     ambient.current?.play();
     const id=crypto.randomUUID(),secret=crypto.randomUUID();
     const angle=Math.random()*6.28;
     const player:Player={id,name:name.trim(),avatar,x:Math.round(390*Math.sin(angle)),z:Math.round(390*Math.cos(angle)),yaw:Math.round((angle-Math.PI)*100),mic:false,seat:-1,roast:0};
     const signals:{target:string;data:string}[]=[];
     const queue:string[]=[];
+    const actions:Action[]=[];
     const strokes:BoardChange[]=[];
     let boardCursor=0;
     let cursor=0, timer=0, first=true, running=false;
@@ -84,7 +86,7 @@ export default function Camp(){
     view.current?.connect(key=>!!sound?.speaking(key),seat=>{
       setSeated(seat>=0);
       setRoasting(false);
-    });
+    },type=>{actions.push(type);wake()},distance=>ambient.current?.step(distance));
     const stop=()=>{
       if(session.current?.player!==player) return;
       session.current=null;
@@ -112,10 +114,11 @@ export default function Camp(){
       running=true;
       const count=Math.min(16,signals.length);
       const batch=strokes.slice(0,16);
+      const action=actions[0];
       try{
         const response=await fetch("/api/room",{
           method:"POST",signal:AbortSignal.timeout(7000),
-          body:JSON.stringify({...player,secret,cursor,boardCursor,strokes:batch,message:queue[0],signals:signals.slice(0,count)})
+          body:JSON.stringify({...player,secret,cursor,boardCursor,strokes:batch,action,message:queue[0],signals:signals.slice(0,count)})
         });
         if(session.current?.player!==player) return;
         if(response.status===409){
@@ -129,11 +132,15 @@ export default function Camp(){
         strokes.splice(0,batch.length);
         boardCursor=result.strokes.at(-1)?.id??boardCursor;
         view.current?.board.sync(result.strokes.map(s=>JSON.parse(s.path)));
+        if(action) actions.shift();
         signals.splice(0,count);
         queue.shift();
         setError("");
         setPlayers(result.players);
         view.current?.sync(result.players,player);
+        for(const event of result.events){
+          if(event.target==="motion" && event.sender!==id) view.current?.animateAction(event.sender,JSON.parse(event.payload));
+        }
         const messages=result.events.filter(e=>!e.target);
         if(messages.length){
           setChat(old=>old.concat(messages).slice(-100));
@@ -141,12 +148,12 @@ export default function Camp(){
         }
         cursor=result.events.at(-1)?.id??cursor;
         first=false;
-        await sound?.sync(result.players,result.events.filter(e=>!!e.target));
+        await sound?.sync(result.players,result.events.filter(e=>e.target===id));
       }catch{
         if(session.current?.player===player) setError("Связь прервалась. Подключаемся снова…");
       }finally{
         running=false;
-        if(session.current?.player===player) timer=window.setTimeout(poll,queue.length||signals.length||strokes.length?40:350);
+        if(session.current?.player===player) timer=window.setTimeout(poll,queue.length||signals.length||strokes.length||actions.length?40:350);
       }
     }
     function wake(){clearTimeout(timer);poll()}
@@ -187,7 +194,7 @@ export default function Camp(){
   return <main className={joined?"lobby":"entry"}>
     <canvas ref={canvas} aria-label="Лесная поляна у костра"/>
     <div ref={labels} className="labels"/>
-    <header><div className="brand"><Flame fill="currentColor"/>Уголёк</div>
+    <header><div className="brand"><Flame fill="currentColor"/>MS Переговорка</div>
       {joined && <span className="count"><Users/>{players.length} / 10</span>}{invite}
     </header>
     {!joined?<section className="welcome">
@@ -202,12 +209,16 @@ export default function Camp(){
         <label htmlFor="nickname">Ваш никнейм</label>
         <input id="nickname" autoComplete="nickname" value={name} onChange={e=>{setName(e.target.value);ambient.current?.tap()}} placeholder="Как вас зовут?" maxLength={20} required/>
         <div className="choose">Выберите аватар</div>
-        <div className="options">{animals.map((a,i)=><button type="button" aria-label={a} key={a} aria-pressed={i===avatar} onClick={()=>change(i)}>{["🦊","🐻","🐰","🦝","🐱","🐼"][i]}</button>)}</div>
+        <div className="options">{animals.map((a,i)=><button type="button" aria-label={a} key={a} aria-pressed={i===avatar} onClick={()=>change(i)}>{["🦊","🐻","🐰","🦝","🐱","🐼","🐺","🦌","🐧","🦉","⛄","🧙"][i]}</button>)}</div>
         <button className="primary" disabled={!ready||!name.trim()}><Flame fill="currentColor"/>Войти в лобби</button>
         {error && <p role="alert">{error}</p>}
       </form>
     </section>:<>
       <div className="help"><span>WASD · ходить</span><span>Е · сесть / встать</span><span>Мышь · обзор</span></div>
+      {!drawing && !open && !mixer && <div className="actions">
+        <button aria-label="Прыгнуть" onClick={()=>view.current?.action("jump")}><ArrowUpFromLine/><span>Пробел · прыгнуть</span></button>
+        <button aria-label="Бросить камушек" onClick={()=>view.current?.action("throw")}><Orbit/><span>F · бросить камушек</span></button>
+      </div>}
       <div className="stick" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{
           if(!e.currentTarget.hasPointerCapture(e.pointerId)||!view.current) return;

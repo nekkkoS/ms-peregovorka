@@ -1,9 +1,10 @@
 import { z } from "zod";
+import {animals} from "../app/model";
 
 const uuid = z.string().uuid();
 const requestSchema = z.object({
   id: uuid, secret: uuid, name: z.string().trim().min(1).max(20),
-  avatar: z.number().int().min(0).max(5),
+  avatar: z.number().int().min(0).max(animals.length-1),
   x: z.number().int().min(-650).max(650),
   z: z.number().int().min(-650).max(650),
   yaw: z.number().int().min(-315).max(315),
@@ -17,6 +18,7 @@ const requestSchema = z.object({
   }), z.object({token:uuid,clear:z.literal(true)})])).max(16).default([]),
   mic: z.boolean(), cursor: z.number().int().nonnegative(),
   leave: z.boolean().optional(),
+  action: z.enum(["jump","throw"]).optional(),
   message: z.string().trim().min(1).max(400).optional(),
   signals: z.array(z.object({
     target: uuid, data: z.string().max(16000)
@@ -65,6 +67,9 @@ export async function room(request: Request, db: D1Database) {
       queries.push(db.prepare("DELETE FROM strokes WHERE id < (SELECT id FROM strokes WHERE token=?)").bind(s.token));
     }
   }
+  if(p.action){
+    queries.push(insert("motion",JSON.stringify({action:p.action,x:p.x,z:p.z,yaw:p.yaw})));
+  }
   if (p.message) queries.push(insert(null,p.message));
   if (Math.random() < 0.04) {
     queries.push(db.prepare("DELETE FROM strokes WHERE created<?").bind(now-86400000));
@@ -75,9 +80,9 @@ export async function room(request: Request, db: D1Database) {
   queries.push(db.prepare("SELECT id,name,avatar,x,z,yaw,seat,mic,roast FROM players WHERE seen>? ORDER BY id").bind(now-12000));
   queries.push(db.prepare(`
     SELECT id,sender,name,payload,target FROM events
-    WHERE id>? AND (target=? OR (target IS NULL AND created>?))
+    WHERE id>? AND (target=? OR (target IS NULL AND created>?) OR (target='motion' AND created>?))
     ORDER BY id LIMIT 100
-  `).bind(p.cursor,p.id,now-3600000));
+  `).bind(p.cursor,p.id,now-3600000,now-1600));
   queries.push(db.prepare("SELECT id,path FROM strokes WHERE id>? AND created>? ORDER BY id LIMIT 250").bind(p.boardCursor,now-86400000));
   const results = await db.batch(queries);
   return reply({players:results.at(-3)?.results,events:results.at(-2)?.results,strokes:results.at(-1)?.results});

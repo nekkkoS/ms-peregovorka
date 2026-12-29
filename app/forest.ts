@@ -1,6 +1,7 @@
 import * as T from "three";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {logs} from "./model";
+import {shore} from "./water";
 
 export function forest(scene:T.Scene) {
   let seed=183;
@@ -60,12 +61,10 @@ export function forest(scene:T.Scene) {
   }
   const cylinder=(a:number,b:number,h:number,n=8)=>new T.CylinderGeometry(a,b,h,n);
   const rock=(r:number,h:number)=>new T.DodecahedronGeometry(r).scale(1,h,1);
-  add(cylinder(9,11,1,48),"#484c38",0,-.52,0);
+  add(cylinder(shore,shore+.7,1,64),"#484c38",0,-.52,0);
+  const bank=new T.RingGeometry(12.8,38,96);
+  add(bank,"#36443d",0,-.09,0,-Math.PI/2);
   add(cylinder(3.75,3.8,.05,36),"#806047",0,-.02,0);
-  const lake=new T.Mesh(new T.CircleGeometry(45,64),new T.MeshPhongMaterial({color:0x515686,shininess:32,specular:0xe59288}));
-  lake.rotation.x=-Math.PI/2;
-  lake.position.y=-.32;
-  scene.add(lake);
   for(let i=0;i<48;i++){
     const a=i*2.4;
     const r=26+random()*9;
@@ -85,7 +84,7 @@ export function forest(scene:T.Scene) {
     }
   }
   for(let i=0;i<500;i++){
-    const a=random()*6.28, r=3.9+random()*5;
+    const a=random()*6.28, r=3.9+random()*3;
     const x=Math.sin(a)*r,z=Math.cos(a)*r;
     const h=.1+random()*.25;
     add(cylinder(0,.067,h,4),random()>.5?"#7c8847":"#445d39",x,h/2,z,0,a,random()-.5);

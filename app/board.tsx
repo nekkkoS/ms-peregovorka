@@ -85,7 +85,6 @@ export type Board=ReturnType<typeof whiteboard>;
 
 export function Editor({board,send,close}:{board:Board;send:(s:BoardChange)=>void;close:()=>void}){
   const [color,setColor]=useState(0);
-  const [confirm,setConfirm]=useState(false);
   const active=useRef<Stroke|null>(null);
   const last=useRef<number[]>([]);
   const surface=useRef<HTMLCanvasElement>(null);
@@ -115,21 +114,20 @@ export function Editor({board,send,close}:{board:Board;send:(s:BoardChange)=>voi
   return <section className="editor" aria-label="Общая доска">
     <div className="title">
       <span>Общая доска</span>
+      <button aria-label="Закрыть доску" onClick={close}><X/></button></div>
+    <canvas ref={surface} width={1200} height={750} aria-label="Рисуйте на доске"
+      onPointerDown={e=>{last.current=[];e.currentTarget.setPointerCapture(e.pointerId);draw(e)}}
+      onPointerMove={draw} onLostPointerCapture={flush}/>
+    <div className="palette">{colors.map((c,i)=><button key={c} aria-pressed={color===i}
+      aria-label={["Чёрный","Красный","Синий","Зелёный","Оранжевый","Фиолетовый","Ластик"][i]}
+      style={{background:c}} onClick={()=>{flush();setColor(i)}}>{i===6&&<Eraser/>}</button>)}
       <button className="erase" onClick={()=>{
-        if(!confirm){setConfirm(true);return}
         flush();
         last.current=[];
         const change={token:crypto.randomUUID(),clear:true} as const;
         board.clear(change);
         send(change);
-        setConfirm(false);
-      }}>{confirm?"Стереть у всех?":"Стереть всё"}</button>
-      <button aria-label="Закрыть доску" onClick={close}><X/></button></div>
-    <canvas ref={surface} width={1200} height={750} aria-label="Рисуйте на доске"
-      onPointerDown={e=>{setConfirm(false);last.current=[];e.currentTarget.setPointerCapture(e.pointerId);draw(e)}}
-      onPointerMove={draw} onLostPointerCapture={flush}/>
-    <div className="palette">{colors.map((c,i)=><button key={c} aria-pressed={color===i}
-      aria-label={["Чёрный","Красный","Синий","Зелёный","Оранжевый","Фиолетовый","Ластик"][i]}
-      style={{background:c}} onClick={()=>{flush();setColor(i)}}>{i===6&&<Eraser/>}</button>)}</div>
+      }}>Стереть всё</button>
+    </div>
   </section>;
 }
