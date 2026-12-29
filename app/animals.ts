@@ -25,10 +25,16 @@ export function animal(kind:number) {
   part(shade,0,.55,0,.39,.48,.33);
   part(white,0,.47,.17,.27,.34,.19);
   const legs:T.Mesh[] = [];
+  const arms:T.Group[] = [];
+  const eyes:T.Mesh[] = [];
   for(const s of [-1,1]) {
     legs.push(part(trim,s*.19,.19,.08,.16,.2,.19));
-    part(shade,s*.36,.57,.06,.135,.27,.15).rotation.z=s*.38;
-    part(trim,s*.42,.42,.07,.13,.13,.14);
+    const arm=new T.Group();
+    arm.position.set(s*.32,.72,.06);
+    body.add(arm);
+    arms.push(arm);
+    shape(arm,shade,s*.04,-.15,0,.135,.27,.15).rotation.z=s*.38;
+    shape(arm,trim,s*.1,-.3,.01,.13,.13,.14);
     if (kind===2) {
       face(shade,s*.29,.62,-.03,.16,.42,.13).rotation.z=-s*.24;
       face("#e68d89",s*.31,.63,.066,.095,.32,.065).rotation.z=-s*.24;
@@ -52,8 +58,8 @@ export function animal(kind:number) {
   }
   for(const s of [-1,1]) {
     if(kind===3 || kind===5) face(dark,s*.265,.02,.432,.197,.155,.059).rotation.z=-s*.35;
-    face(dark,s*.244,.04,.474,.058,.086,.042);
-    face("#ffffff",s*.23,.073,.511,.016,.018,.009);
+    eyes.push(face(dark,s*.244,.04,.474,.058,.086,.042));
+    eyes.push(face("#ffffff",s*.23,.073,.511,.016,.018,.009));
     face("#ed8d79",s*.39,-.102,.414,.079,.037,.024);
     if(kind===4) {
       for(let i=-1;i<=1;i++) face(trim,s*.48,-.105+i*.061,.34,.139,.012,.018).rotation.z=s*i*.18;
@@ -70,5 +76,42 @@ export function animal(kind:number) {
   knot.rotation.x=.13;
   part(scarf[kind],.19,.675,.318,.103,.24,.055).rotation.z=.34;
   part("#f6bd67",.24,.541,.342,.103,.026,.05).rotation.z=.34;
-  return {body,head,legs};
+  const stick=new T.Group();
+  stick.position.set(.1,-.3,.01);
+  arms[1].add(stick);
+  const rod=new T.Mesh(new T.CylinderGeometry(.021,.03,2.1,8),new T.MeshStandardMaterial({color:0x8f5027}));
+  rod.rotation.x=Math.PI/2;
+  rod.position.z=1.05;
+  stick.add(rod);
+  const candy=new T.Mesh(new T.CylinderGeometry(.14,.14,.28,18),new T.MeshStandardMaterial({color:white}));
+  candy.position.z=2;
+  candy.rotation.x=Math.PI/2;
+  stick.add(candy);
+  stick.visible=false;
+  const toast=new T.Color("#b26a33");
+  const phase=Math.random()*6.28;
+  function animate(t:number,walking:boolean,sitting:boolean,roast:number,speaking:boolean){
+    const step=walking?Math.sin(t*14):0;
+    const idle=t+phase;
+    head.rotation.z=.045*Math.sin(idle*1.4);
+    head.rotation.x=roast?.15: .04*Math.cos(idle*1.8);
+    head.position.y=1.24+.024*Math.sin(idle*2.4)+.04*Math.abs(step)+(speaking?.023*Math.sin(t*19):0);
+    const blink=idle%4.2<.12?.08:1;
+    eyes.forEach((eye,i)=>eye.scale.y=(i%2?.018:.086)*blink);
+    legs.forEach((leg,i)=>{
+      leg.rotation.x=sitting?1.2:step*(i?-.56:.56);
+      leg.position.z=sitting?.26:.08;
+    });
+    arms.forEach((arm,i)=>{
+      arm.rotation.x=sitting?-.69:step*(i?.52:-.52)+.09*Math.sin(idle*2);
+    });
+    stick.visible=!!roast;
+    if(roast){
+      arms[1].rotation.x=-1.38+.12*Math.sin(t*2.1);
+      stick.rotation.set(1.12+arms[1].rotation.x*-1-1.38+.07*Math.sin(t*2),-.22,0);
+      candy.rotation.z=t*2;
+      candy.material.color.set(white).lerp(toast,Math.min(1,roast/18000));
+    }
+  }
+  return {body,animate};
 }

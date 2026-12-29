@@ -1,7 +1,21 @@
 import * as T from "three";
 import {animal} from "./animals";
 import {forest} from "./forest";
-import {Player,seats} from "./model";
+import {Player,seats,logs} from "./model";
+import {whiteboard} from "./board";
+
+function collide(x:number,z:number){
+  for(const angle of logs){
+    const sin=Math.sin(angle),cos=Math.cos(angle);
+    const u=x*cos+z*sin,v=x*sin-z*cos-265;
+    if(Math.abs(u)>=181 || Math.abs(v)>=66) continue;
+    const a=181-Math.abs(u),b=66-Math.abs(v);
+    if(a<b){x+=Math.sign(u)*a*cos;z+=Math.sign(u)*a*sin}
+    else {x+=(v<0?-b:b)*sin;z-=(v<0?-b:b)*cos}
+  }
+  if(Math.abs(x)<284 && Math.abs(z+535)<51) z=z< -535?-586:-484;
+  return {x:Math.round(x),z:Math.round(z)};
+}
 
 export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
@@ -9,6 +23,9 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(45,1,.05,115);
   const animate=forest(scene);
+  const board=whiteboard();
+  board.group.visible=false;
+  scene.add(board.group);
   const models=Array.from({length:6},(_,i)=>animal(i));
   const preview=new T.Group();
   scene.add(preview);
@@ -24,6 +41,9 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   }
   const cast=new Map<string,ReturnType<typeof animal> & {label:HTMLElement;player:Player}>();
   let me:Player|undefined;
+  let speaking=(id:string)=>false;
+  let onSeat=(seat:number)=>{};
+  let paused=false;
   let selected=0, angle=0, pitch=.42;
   const keys=new Set<string>();
   const stick={x:0,z:0};
@@ -37,17 +57,27 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   window.addEventListener("resize",resize);
   function seat(){
     if(!me) return;
-    if(me.seat>=0){me.seat=-1;return}
+    if(me.seat>=0){
+      const a=logs[Math.floor(me.seat/2)];
+      me.x-=Math.round(72*Math.sin(a));
+      me.z+=Math.round(72*Math.cos(a));
+      me.seat=-1;
+      me.roast=0;
+      onSeat(-1);
+      return;
+    }
     const free=seats.map((s,i)=>({i,d:Math.hypot(s.x-me!.x/100,s.z-me!.z/100)}))
       .filter(s=>!Array.from(cast.values()).some(c=>c.player.seat===s.i))
       .sort((a,b)=>a.d-b.d)[0];
     if(!free) return;
     const s=seats[free.i];
+    onSeat(free.i);
     Object.assign(me,{seat:free.i,x:Math.round(s.x*100),z:Math.round(s.z*100),yaw:Math.round(s.yaw*100)});
   }
   const key=(event:KeyboardEvent)=>{
     if(event.type==="keyup"){keys.delete(event.code);return}
     if(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+    if(paused) return;
     keys.add(event.code);
     if(event.code==="KeyE" && !event.repeat) seat();
   };
@@ -65,6 +95,8 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   function sync(players:Player[],self?:Player){
     me=self;
     preview.visible=!me;
+    board.group.visible=!!me;
+    if(!me) board.reset();
     for(const [id,c] of cast){
       if(players.some(p=>p.id===id)) continue;
       scene.remove(c.body);
@@ -80,20 +112,23 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
       const label=document.createElement("span");
       label.className="tag";
       label.textContent=p.name;
+      const icon=document.createElement("i");
+      icon.className="microphone";
+      label.appendChild(icon);
       labels.appendChild(label);
       model.body.position.set(p.x/100,0,p.z/100);
       scene.add(model.body);
       cast.set(p.id,{...model,label,player});
     }
-    if(me && me.seat>=0 && players.some(p=>p.id<me!.id && p.seat===me!.seat)) me.seat=-1;
+    if(me && me.seat>=0 && players.some(p=>p.id<me!.id && p.seat===me!.seat)) seat();
   }
   function move(dt:number){
-    if(!me) return;
+    if(!me || paused) return;
     const axis=(positive:string,negative:string)=>Number(keys.has(positive))-Number(keys.has(negative));
     const x=axis("KeyD","KeyA")+axis("ArrowRight","ArrowLeft")+stick.x;
     const z=axis("KeyS","KeyW")+axis("ArrowDown","ArrowUp")+stick.z;
     if(!x && !z) return;
-    me.seat=-1;
+    if(me.seat>=0) seat();
     const dir=Math.atan2(x,z)+angle;
     me.yaw=Math.round(Math.atan2(Math.sin(dir),Math.cos(dir))*100);
     const step=dt*290;
@@ -104,8 +139,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
       px*=k;
       pz*=k;
     }
-    me.x=Math.round(px);
-    me.z=Math.round(pz);
+    Object.assign(me,collide(px,pz));
   }
   const target=new T.Vector3();
   const point=new T.Vector3();
@@ -125,12 +159,12 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
       preview.position.set(mobile?0:-h*camera.aspect*.237,mobile?2.25+h*.24-scale:1.78-scale,1.65);
       const model=models[selected];
       model.body.rotation.y=-.2+.15*Math.sin(t*.8);
-      model.head.rotation.z=.04*Math.sin(t*1.4);
-      model.head.position.y=1.24+.02*Math.sin(t*2.4);
+      model.animate(t,false,false,0,false);
     }else{
       move(dt);
-      const size=Math.max(9.6,9.4/camera.aspect);
-      target.lerp(point.set(me.x/220,.95,me.z/220),1-Math.exp(-dt*6));
+      if(me.roast) me.roast=Math.min(60000,me.roast+Math.round(dt*1000));
+      const size=Math.max(9.6,10.6/camera.aspect);
+      target.lerp(point.set(me.x/320,1.05,me.z/320),1-Math.exp(-dt*6));
       camera.position.set(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch)).multiplyScalar(size).add(target);
       camera.lookAt(target);
       camera.updateMatrixWorld();
@@ -139,17 +173,17 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
         const speed=Math.hypot(p.x/100-c.body.position.x,p.z/100-c.body.position.z);
         c.body.position.lerp(point.set(p.x/100,sitting?.51:0,p.z/100),1-Math.exp(-dt*(p===me?30:10)));
         c.body.rotation.y=p.yaw/100;
-        c.head.position.y=1.24+.023*Math.sin(t*2.4)+(speed>.06?.043*Math.sin(t*14):0);
-        c.legs.forEach((leg,i)=>{
-          leg.rotation.x=sitting?1.2:speed>.06?Math.sin(t*14+i*Math.PI)*.5:0;
-          leg.position.z=sitting?.26:.08;
-        });
+        const talking=!!p.mic && speaking(p.id);
+        c.animate(t,speed>.06&&!sitting,sitting,p.roast,talking);
+        c.label.classList.toggle("talk",talking);
+        c.label.classList.toggle("mic-on",!!p.mic);
+        c.label.title=!p.mic?"Микрофон выключен":talking?"Говорит":"Микрофон включён";
         point.copy(c.body.position);
         point.y+=p.avatar===2?2.56:2.19;
         point.project(camera);
         c.label.style.left=(point.x+1)*50+"%";
         c.label.style.top=(1-point.y)*50+"%";
-        c.label.classList.toggle("talk",!!p.mic);
+
       }
     }
     renderer.render(scene,camera);
@@ -157,7 +191,9 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   renderer.setAnimationLoop(tick);
   return {
     select(i:number){preview.remove(models[selected].body);selected=i;preview.add(models[i].body)},
-    sync,stick,seat,
+    sync,stick,seat,board,
+    controls(active:boolean){paused=!active;reset()},
+    connect(meter:(id:string)=>boolean,update:(seat:number)=>void){speaking=meter;onSeat=update},
     dispose(){
       renderer.setAnimationLoop(null);
       window.removeEventListener("resize",resize);

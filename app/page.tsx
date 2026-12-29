@@ -1,15 +1,18 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {Flame,ChevronLeft,ChevronRight,Users,Link2,Mic,MicOff,Volume2,VolumeX,LogOut,MessageCircle,Send,Armchair,X,Check,Footprints} from "lucide-react";
-import {animals,Chat,Player} from "./model";
+import {Flame,ChevronLeft,ChevronRight,Users,Link2,Mic,MicOff,Volume2,VolumeX,LogOut,MessageCircle,Send,Armchair,X,Check,Footprints,Presentation} from "lucide-react";
+import {effects} from "./effects";
+import {Editor} from "./board";
+import {animals,Chat,Player,Stroke} from "./model";
 import {sceneView} from "./scene";
 import {voice} from "./voice";
 
 type View=ReturnType<typeof sceneView>;
-type Session={stop:()=>void; send:(s:string)=>void; sound?:ReturnType<typeof voice>; player:Player};
+type Session={stop:()=>void; send:(s:string)=>void; draw:(s:Stroke)=>void; sound?:ReturnType<typeof voice>; player:Player};
 export default function Camp(){
   const canvas=useRef<HTMLCanvasElement>(null);
   const labels=useRef<HTMLDivElement>(null);
+  const ambient=useRef<ReturnType<typeof effects>|null>(null);
   const view=useRef<View|null>(null);
   const session=useRef<Session|null>(null);
   const bottom=useRef<HTMLDivElement>(null);
@@ -21,6 +24,9 @@ export default function Camp(){
   const [chat,setChat]=useState<Chat[]>([]);
   const [draft,setDraft]=useState("");
   const [open,setOpen]=useState(false);
+  const [drawing,setDrawing]=useState(false);
+  const [seated,setSeated]=useState(false);
+  const [roasting,setRoasting]=useState(false);
   const [unread,setUnread]=useState(0);
   const [mic,setMic]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -30,6 +36,7 @@ export default function Camp(){
   const [copied,setCopied]=useState(false);
   const showChat=useRef(false);
   useEffect(()=>{
+    ambient.current=effects();
     try{
       view.current=sceneView(canvas.current!,labels.current!);
       setReady(true);
@@ -39,35 +46,53 @@ export default function Camp(){
     return ()=>{
       window.removeEventListener("pagehide",exit);
       exit();
+      ambient.current?.stop();
       view.current?.dispose();
     };
   },[]);
   useEffect(()=>{view.current?.select(avatar)},[avatar,ready]);
   useEffect(()=>{if(open) bottom.current?.scrollIntoView()},[open,chat]);
+  function toggleBoard(value:boolean){
+    if(value) toggleChat(false);
+    setDrawing(value);
+    view.current?.controls(!value);
+  }
   function toggleChat(value:boolean){
+    if(value) toggleBoard(false);
     showChat.current=value;
     setOpen(value);
     if(value) setUnread(0);
   }
   function join(){
     if(!ready || !name.trim() || session.current) return;
+    ambient.current?.play();
     const id=crypto.randomUUID(),secret=crypto.randomUUID();
     const angle=Math.random()*6.28;
-    const player:Player={id,name:name.trim(),avatar,x:Math.round(390*Math.sin(angle)),z:Math.round(390*Math.cos(angle)),yaw:Math.round((angle-Math.PI)*100),mic:false,seat:-1};
+    const player:Player={id,name:name.trim(),avatar,x:Math.round(390*Math.sin(angle)),z:Math.round(390*Math.cos(angle)),yaw:Math.round((angle-Math.PI)*100),mic:false,seat:-1,roast:0};
     const signals:{target:string;data:string}[]=[];
     const queue:string[]=[];
+    const strokes:Stroke[]=[];
+    let boardCursor=0;
     let cursor=0, timer=0, first=true, running=false;
     let sound:Session["sound"];
     try{sound=voice(id,(target,data)=>signals.push({target,data}),setStatus)}
     catch{setStatus("Голосовой чат недоступен в этом браузере")}
+    view.current?.connect(key=>!!sound?.speaking(key),seat=>{
+      setSeated(seat>=0);
+      setRoasting(false);
+    });
     const stop=()=>{
       if(session.current?.player!==player) return;
       session.current=null;
       window.clearTimeout(timer);
       sound?.close();
+      ambient.current?.stop();
       fetch("/api/room",{method:"POST",keepalive:true,body:JSON.stringify({...player,secret,cursor,leave:true})}).catch(()=>{});
       view.current?.sync([]);
       setJoined(false);
+      setSeated(false);
+      setRoasting(false);
+      toggleBoard(false);
       setPlayers([]);
       setChat([]);
       setDraft("");
@@ -82,10 +107,11 @@ export default function Camp(){
       if(running || session.current?.player!==player) return;
       running=true;
       const count=Math.min(16,signals.length);
+      const batch=strokes.slice(0,16);
       try{
         const response=await fetch("/api/room",{
           method:"POST",signal:AbortSignal.timeout(7000),
-          body:JSON.stringify({...player,secret,cursor,message:queue[0],signals:signals.slice(0,count)})
+          body:JSON.stringify({...player,secret,cursor,boardCursor,strokes:batch,message:queue[0],signals:signals.slice(0,count)})
         });
         if(session.current?.player!==player) return;
         if(response.status===409){
@@ -94,7 +120,11 @@ export default function Camp(){
           return;
         }
         if(!response.ok) throw Error();
-        const result:{players:Player[];events:Chat[]}=await response.json();
+        const result:{players:Player[];events:Chat[];strokes:{id:number;path:string}[]}=await response.json();
+        if(session.current?.player!==player) return;
+        strokes.splice(0,batch.length);
+        boardCursor=result.strokes.at(-1)?.id??boardCursor;
+        view.current?.board.sync(result.strokes.map(s=>JSON.parse(s.path)));
         signals.splice(0,count);
         queue.shift();
         setError("");
@@ -112,12 +142,19 @@ export default function Camp(){
         if(session.current?.player===player) setError("Связь прервалась. Подключаемся снова…");
       }finally{
         running=false;
-        if(session.current?.player===player) timer=window.setTimeout(poll,queue.length||signals.length?40:350);
+        if(session.current?.player===player) timer=window.setTimeout(poll,queue.length||signals.length||strokes.length?40:350);
       }
     }
-    session.current={stop,player,sound,send:s=>{queue.push(s);clearTimeout(timer);poll()}};
+    function wake(){clearTimeout(timer);poll()}
+    session.current={stop,player,sound,send:s=>{queue.push(s);wake()},draw:s=>{strokes.push(s);wake()}};
     setJoined(true);
     poll();
+  }
+  function roast(){
+    const player=session.current?.player;
+    if(!player || player.seat<0) return;
+    player.roast=roasting?0:1;
+    setRoasting(!roasting);
   }
   async function toggleMic(){
     const current=session.current;
@@ -154,16 +191,16 @@ export default function Camp(){
       </div>
       <form className="panel" onSubmit={e=>{e.preventDefault();join()}}>
         <div className="eyebrow"><i/> Лесная поляна</div>
-        <h1>Встреча у костра</h1>
+        <h1>Новогодний тимбилдинг</h1>
         <label htmlFor="nickname">Ваш никнейм</label>
-        <input id="nickname" autoComplete="nickname" value={name} onChange={e=>setName(e.target.value)} placeholder="Как вас зовут?" maxLength={20} required/>
+        <input id="nickname" autoComplete="nickname" value={name} onChange={e=>{setName(e.target.value);ambient.current?.tap()}} placeholder="Как вас зовут?" maxLength={20} required/>
         <div className="choose">Выберите аватар</div>
         <div className="options">{animals.map((a,i)=><button type="button" aria-label={a} key={a} aria-pressed={i===avatar} onClick={()=>change(i)}>{["🦊","🐻","🐰","🦝","🐱","🐼"][i]}</button>)}</div>
         <button className="primary" disabled={!ready||!name.trim()}><Flame fill="currentColor"/>Войти в лобби</button>
         {error && <p role="alert">{error}</p>}
       </form>
     </section>:<>
-      <div className="help">WASD · ходить <b>Е</b> · сесть / встать <b>Мышь</b> · обзор</div>
+      <div className="help"><span>WASD · ходить</span><span>Е · сесть / встать</span><span>Мышь · обзор</span></div>
       <div className="stick" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{
           if(!e.currentTarget.hasPointerCapture(e.pointerId)||!view.current) return;
@@ -186,15 +223,18 @@ export default function Camp(){
           {chat.map(m=><div key={m.id}><strong>{m.name}</strong>{m.payload}</div>)}<div ref={bottom}/>
         </div>
         <form onSubmit={e=>{e.preventDefault();if(draft.trim()){session.current?.send(draft.trim());setDraft("")}}}>
-          <input aria-label="Сообщение" placeholder="Сообщение…" value={draft} maxLength={400} onChange={e=>setDraft(e.target.value)}/>
+          <input aria-label="Сообщение" placeholder="Сообщение…" value={draft} maxLength={400} onChange={e=>{setDraft(e.target.value);ambient.current?.tap()}}/>
           <button aria-label="Отправить" disabled={!draft.trim()}><Send/></button>
         </form>
       </aside>}
+      {drawing && view.current && session.current && <Editor board={view.current.board} send={session.current.draw} close={()=>toggleBoard(false)}/>}
+      {seated && !drawing && <button className="roast" onClick={roast}><Flame/>{roasting?"Убрать маршмеллоу":"Жарить маршмеллоу"}</button>}
       <footer>
         <button className={mic?"active":""} disabled={busy} aria-label={mic?"Выключить микрофон":"Включить микрофон"} onClick={toggleMic}>{mic?<Mic/>:<MicOff/>}</button>
-        <button aria-label="Звук" onClick={()=>{session.current?.sound?.listen(!listen);setListen(!listen)}}>{listen?<Volume2/>:<VolumeX/>}</button>
+        <button aria-label="Звук" onClick={()=>{ambient.current?.listen(!listen);session.current?.sound?.listen(!listen);setListen(!listen)}}>{listen?<Volume2/>:<VolumeX/>}</button>
         <button aria-label="Сесть или встать" onClick={()=>view.current?.seat()}><Armchair/></button>
         <button aria-label="Чат" className={open?"active":""} onClick={()=>toggleChat(!open)}><MessageCircle/>{unread>0&&<small>{unread}</small>}</button>
+        <button aria-label="Открыть доску" className={drawing?"active":""} onClick={()=>toggleBoard(!drawing)}><Presentation/></button>
         <button aria-label="Выйти" onClick={()=>session.current?.stop()}><LogOut/></button>
       </footer>
       {(error||status)&&<div className="notice" role="status">{error||status}</div>}

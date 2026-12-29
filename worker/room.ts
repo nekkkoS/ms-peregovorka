@@ -8,6 +8,13 @@ const requestSchema = z.object({
   z: z.number().int().min(-650).max(650),
   yaw: z.number().int().min(-315).max(315),
   seat: z.number().int().min(-1).max(5),
+  roast: z.number().int().min(0).max(60000).default(0),
+  boardCursor: z.number().int().nonnegative().default(0),
+  strokes: z.array(z.object({
+    token: uuid,
+    color: z.number().int().min(0).max(6),
+    points: z.array(z.number().int().min(0).max(1200)).min(2).max(256).refine(p=>p.length%2===0),
+  })).max(16).default([]),
   mic: z.boolean(), cursor: z.number().int().nonnegative(),
   leave: z.boolean().optional(),
   message: z.string().trim().min(1).max(400).optional(),
@@ -36,14 +43,14 @@ export async function room(request: Request, db: D1Database) {
     return reply({});
   }
   const update = db.prepare(`
-    INSERT INTO players(id,secret,name,avatar,x,z,yaw,seat,mic,seen)
-    SELECT ?,?,?,?,?,?,?,?,?,?
+    INSERT INTO players(id,secret,name,avatar,x,z,yaw,seat,mic,seen,roast)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?
     WHERE EXISTS (SELECT 1 FROM players WHERE id=?)
        OR (SELECT count(*) FROM players WHERE seen>?) < 10
     ON CONFLICT(id) DO UPDATE SET x=excluded.x,z=excluded.z,yaw=excluded.yaw,
-      seat=excluded.seat,mic=excluded.mic,seen=excluded.seen
+      seat=excluded.seat,mic=excluded.mic,seen=excluded.seen,roast=excluded.roast
     WHERE players.secret=excluded.secret
-  `).bind(p.id,p.secret,p.name,p.avatar,p.x,p.z,p.yaw,p.seat,+p.mic,now,p.id,now-12000);
+  `).bind(p.id,p.secret,p.name,p.avatar,p.x,p.z,p.yaw,p.seat,+p.mic,now,p.seat===-1?0:p.roast,p.id,now-12000);
   const result = await update.run();
   if (!result.meta.changes) return reply({error:"В комнате уже 10 участников"},409);
 
@@ -51,18 +58,24 @@ export async function room(request: Request, db: D1Database) {
     db.prepare("INSERT INTO events(sender,target,name,payload,created) VALUES(?,?,?,?,?)")
       .bind(p.id,target,p.name,payload,now);
   const queries = p.signals.map(s => insert(s.target,s.data));
+  for(const s of p.strokes){
+    queries.push(db.prepare("INSERT OR IGNORE INTO strokes(token,path,created) VALUES(?,?,?)")
+      .bind(s.token,JSON.stringify(s),now));
+  }
   if (p.message) queries.push(insert(null,p.message));
   if (Math.random() < 0.04) {
+    queries.push(db.prepare("DELETE FROM strokes WHERE created<?").bind(now-86400000));
     queries.push(db.prepare("DELETE FROM players WHERE seen<?").bind(now-12000));
     queries.push(db.prepare("DELETE FROM events WHERE created<? OR (target IS NOT NULL AND created<?)")
       .bind(now-3600000,now-30000));
   }
-  queries.push(db.prepare("SELECT id,name,avatar,x,z,yaw,seat,mic FROM players WHERE seen>? ORDER BY id").bind(now-12000));
+  queries.push(db.prepare("SELECT id,name,avatar,x,z,yaw,seat,mic,roast FROM players WHERE seen>? ORDER BY id").bind(now-12000));
   queries.push(db.prepare(`
     SELECT id,sender,name,payload,target FROM events
     WHERE id>? AND (target=? OR (target IS NULL AND created>?))
     ORDER BY id LIMIT 100
   `).bind(p.cursor,p.id,now-3600000));
+  queries.push(db.prepare("SELECT id,path FROM strokes WHERE id>? AND created>? ORDER BY id LIMIT 250").bind(p.boardCursor,now-86400000));
   const results = await db.batch(queries);
-  return reply({players:results.at(-2)?.results,events:results.at(-1)?.results});
+  return reply({players:results.at(-3)?.results,events:results.at(-2)?.results,strokes:results.at(-1)?.results});
 }

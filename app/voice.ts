@@ -1,7 +1,7 @@
 import {Player} from "./model";
 
 type Signal = {description?:RTCSessionDescriptionInit; candidate?:RTCIceCandidateInit; reset?:boolean};
-type Peer = {pc:RTCPeerConnection; audio:HTMLAudioElement; pending:RTCIceCandidateInit[]; started:number};
+type Peer = {pc:RTCPeerConnection; audio:HTMLAudioElement; pending:RTCIceCandidateInit[]; started:number; meter?:AnalyserNode};
 
 export function voice(id:string, send:(target:string,data:string)=>void, status:(text:string)=>void) {
   const peers=new Map<string,Peer>();
@@ -9,6 +9,15 @@ export function voice(id:string, send:(target:string,data:string)=>void, status:
   const output=context.createMediaStreamDestination();
   const track=output.stream.getAudioTracks()[0];
   let mic:MediaStream|undefined;
+  let local:AnalyserNode|undefined;
+  const samples=new Float32Array(512);
+  const lastVoice=new Map<string,number>();
+  function meter(stream:MediaStream){
+    const node=context.createAnalyser();
+    node.fftSize=samples.length;
+    context.createMediaStreamSource(stream).connect(node);
+    return node;
+  }
   let closed=false;
   let deaf=false;
   let blocked=false;
@@ -26,11 +35,12 @@ export function voice(id:string, send:(target:string,data:string)=>void, status:
     const audio=new Audio();
     audio.autoplay=true;
     audio.muted=deaf;
-    const peer={pc,audio,pending:[],started:Date.now()};
+    const peer:Peer={pc,audio,pending:[],started:Date.now()};
     peers.set(key,peer);
     pc.addTrack(track,output.stream);
     pc.ontrack=e=>{
       audio.srcObject=e.streams[0];
+      peer.meter=meter(e.streams[0]);
       audio.play().catch(()=>{blocked=true});
     };
     pc.onicecandidate=e=>{
@@ -82,13 +92,24 @@ export function voice(id:string, send:(target:string,data:string)=>void, status:
       const waiting=players.some(p=>p.id!==id && peers.get(p.id)?.pc.connectionState!=="connected");
       status(blocked?"Нажмите на динамик, чтобы включить звук":waiting?"Подключаем голос…":"");
     },
+    speaking(key:string){
+      const node=key===id?local:peers.get(key)?.meter;
+      if(!node) return false;
+      node.getFloatTimeDomainData(samples);
+      let power=0;
+      for(const value of samples) power+=value*value;
+      const now=performance.now();
+      if(power/samples.length>.00015) lastVoice.set(key,now);
+      return now-(lastVoice.get(key)??-1000)<290;
+    },
     async enable(on:boolean){
-      if(!on){mic?.getTracks().forEach(t=>t.stop());mic=undefined;return}
+      if(!on){mic?.getTracks().forEach(t=>t.stop());mic=undefined;local=undefined;return}
       await context.resume();
       const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
       if(closed){stream.getTracks().forEach(t=>t.stop());return}
       mic=stream;
-      context.createMediaStreamSource(stream).connect(output);
+      local=meter(stream);
+      local.connect(output);
     },
     listen(on:boolean){
       deaf=!on;
