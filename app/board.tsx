@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Eraser,X} from "lucide-react";
 import * as T from "three";
-import {colors,Stroke} from "./model";
+import {colors,Stroke,BoardChange} from "./model";
 
 export function whiteboard(){
   const canvas=document.createElement("canvas");
@@ -33,12 +33,13 @@ export function whiteboard(){
     texture.needsUpdate=true;
   }
   clear();
-  const pending=new Map<string,Stroke>();
+  const pending=new Map<string,BoardChange>();
   const settled=document.createElement("canvas");
   settled.width=canvas.width;
   settled.height=canvas.height;
   const permanent=settled.getContext("2d")!;
-  function paint(target:CanvasRenderingContext2D,stroke:Stroke){
+  function paint(target:CanvasRenderingContext2D,stroke:BoardChange){
+    if("clear" in stroke){target.clearRect(0,0,1200,750);return}
     const {points,color}=stroke;
     target.lineCap=target.lineJoin="round";
     target.lineWidth=color===6?46:8;
@@ -63,7 +64,8 @@ export function whiteboard(){
       paint(ctx,{...stroke,points:stroke.points.slice(-4)});
       refresh();
     },
-    sync(strokes:Stroke[]){
+    clear(change:BoardChange){pending.clear();pending.set(change.token,change);clear();refresh()},
+    sync(strokes:BoardChange[]){
       if(!strokes.length) return;
       for(const stroke of strokes){
         pending.delete(stroke.token);
@@ -71,15 +73,19 @@ export function whiteboard(){
       }
       clear();
       ctx.drawImage(settled,0,0);
-      for(const stroke of pending.values()) paint(ctx,stroke);
+      for(const stroke of pending.values()){
+        if("clear" in stroke) clear();
+        else paint(ctx,stroke);
+      }
       refresh();
     }
   };
 }
 export type Board=ReturnType<typeof whiteboard>;
 
-export function Editor({board,send,close}:{board:Board;send:(s:Stroke)=>void;close:()=>void}){
+export function Editor({board,send,close}:{board:Board;send:(s:BoardChange)=>void;close:()=>void}){
   const [color,setColor]=useState(0);
+  const [confirm,setConfirm]=useState(false);
   const active=useRef<Stroke|null>(null);
   const last=useRef<number[]>([]);
   const surface=useRef<HTMLCanvasElement>(null);
@@ -107,9 +113,20 @@ export function Editor({board,send,close}:{board:Board;send:(s:Stroke)=>void;clo
     if(points.length===256) flush();
   }
   return <section className="editor" aria-label="Общая доска">
-    <div className="title">Общая доска<button aria-label="Закрыть доску" onClick={close}><X/></button></div>
+    <div className="title">
+      <span>Общая доска</span>
+      <button className="erase" onClick={()=>{
+        if(!confirm){setConfirm(true);return}
+        flush();
+        last.current=[];
+        const change={token:crypto.randomUUID(),clear:true} as const;
+        board.clear(change);
+        send(change);
+        setConfirm(false);
+      }}>{confirm?"Стереть у всех?":"Стереть всё"}</button>
+      <button aria-label="Закрыть доску" onClick={close}><X/></button></div>
     <canvas ref={surface} width={1200} height={750} aria-label="Рисуйте на доске"
-      onPointerDown={e=>{last.current=[];e.currentTarget.setPointerCapture(e.pointerId);draw(e)}}
+      onPointerDown={e=>{setConfirm(false);last.current=[];e.currentTarget.setPointerCapture(e.pointerId);draw(e)}}
       onPointerMove={draw} onLostPointerCapture={flush}/>
     <div className="palette">{colors.map((c,i)=><button key={c} aria-pressed={color===i}
       aria-label={["Чёрный","Красный","Синий","Зелёный","Оранжевый","Фиолетовый","Ластик"][i]}

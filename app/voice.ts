@@ -19,7 +19,7 @@ export function voice(id:string, send:(target:string,data:string)=>void, status:
     return node;
   }
   let closed=false;
-  let deaf=false;
+  let volume=1;
   let blocked=false;
   context.resume().catch(()=>{});
   function remove(key:string){
@@ -34,7 +34,7 @@ export function voice(id:string, send:(target:string,data:string)=>void, status:
     const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     const audio=new Audio();
     audio.autoplay=true;
-    audio.muted=deaf;
+    audio.volume=volume;
     const peer:Peer={pc,audio,pending:[],started:Date.now()};
     peers.set(key,peer);
     pc.addTrack(track,output.stream);
@@ -111,13 +111,13 @@ export function voice(id:string, send:(target:string,data:string)=>void, status:
       local=meter(stream);
       local.connect(output);
     },
-    listen(on:boolean){
-      deaf=!on;
+    setVolume(value:number){
+      volume=value;
       blocked=false;
       context.resume().catch(()=>{});
       for(const {audio} of peers.values()){
-        audio.muted=deaf;
-        if(on && audio.srcObject) audio.play().catch(()=>{blocked=true});
+        audio.volume=volume;
+        if(volume && audio.srcObject) audio.play().catch(()=>{blocked=true});
       }
     },
     close(){

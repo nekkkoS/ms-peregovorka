@@ -10,11 +10,11 @@ const requestSchema = z.object({
   seat: z.number().int().min(-1).max(5),
   roast: z.number().int().min(0).max(60000).default(0),
   boardCursor: z.number().int().nonnegative().default(0),
-  strokes: z.array(z.object({
+  strokes: z.array(z.union([z.object({
     token: uuid,
     color: z.number().int().min(0).max(6),
     points: z.array(z.number().int().min(0).max(1200)).min(2).max(256).refine(p=>p.length%2===0),
-  })).max(16).default([]),
+  }), z.object({token:uuid,clear:z.literal(true)})])).max(16).default([]),
   mic: z.boolean(), cursor: z.number().int().nonnegative(),
   leave: z.boolean().optional(),
   message: z.string().trim().min(1).max(400).optional(),
@@ -61,6 +61,9 @@ export async function room(request: Request, db: D1Database) {
   for(const s of p.strokes){
     queries.push(db.prepare("INSERT OR IGNORE INTO strokes(token,path,created) VALUES(?,?,?)")
       .bind(s.token,JSON.stringify(s),now));
+    if("clear" in s){
+      queries.push(db.prepare("DELETE FROM strokes WHERE id < (SELECT id FROM strokes WHERE token=?)").bind(s.token));
+    }
   }
   if (p.message) queries.push(insert(null,p.message));
   if (Math.random() < 0.04) {

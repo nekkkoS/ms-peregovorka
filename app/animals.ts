@@ -79,9 +79,9 @@ export function animal(kind:number) {
   const stick=new T.Group();
   stick.position.set(.1,-.3,.01);
   arms[1].add(stick);
-  const rod=new T.Mesh(new T.CylinderGeometry(.021,.03,2.1,8),new T.MeshStandardMaterial({color:0x8f5027}));
+  const rod=new T.Mesh(new T.CylinderGeometry(.021,.03,2.18,8),new T.MeshStandardMaterial({color:0x8f5027}));
   rod.rotation.x=Math.PI/2;
-  rod.position.z=1.05;
+  rod.position.z=1.09;
   stick.add(rod);
   const candy=new T.Mesh(new T.CylinderGeometry(.14,.14,.28,18),new T.MeshStandardMaterial({color:white}));
   candy.position.z=2;
@@ -109,7 +109,7 @@ export function animal(kind:number) {
     if(roast){
       arms[1].rotation.x=-1.38+.12*Math.sin(t*2.1);
       stick.rotation.set(1.12+arms[1].rotation.x*-1-1.38+.07*Math.sin(t*2),-.22,0);
-      candy.rotation.z=t*2;
+
       candy.material.color.set(white).lerp(toast,Math.min(1,roast/18000));
     }
   }

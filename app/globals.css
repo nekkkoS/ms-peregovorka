@@ -48,6 +48,14 @@ p{font-size:15px;color:#ffcb9a}
 .editor{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);background:#211b2efa;border:1px solid #fff4e729;border-radius:22px;padding:14px;box-shadow:0 12px 70px #08071588;width:min(94vw,95vh,1000px)}
 .editor canvas{width:100%;display:block;touch-action:none;cursor:crosshair;border-radius:5px}
 .editor .title button{min-height:36px;border:0;background:none}
+.editor .title .erase{margin-left:auto;font-size:14px;color:#ffb99d;padding:0 9px}
+.editor .title .erase:hover{background:#ffffff12}
+.mixer{position:absolute;bottom:max(104px,15vh);left:50%;transform:translateX(-50%);width:min(315px,92vw);padding:18px 20px;background:#211b2efa;border-radius:20px;border:1px solid #ffffff26;box-shadow:0 12px 45px #130b2950}
+.mixer label{margin:0;display:grid;grid-template-columns:1fr auto;gap:10px}
+.mixer label+label{margin-top:18px}
+.mixer output{font-variant-numeric:tabular-nums;color:#ffba7c}
+.mixer input{grid-column:1/-1;accent-color:#ffab64;padding:0;margin:0;cursor:pointer;background:transparent}
+@media(max-width:480px){.editor .title{font-size:15px;gap:3px}.editor .title .erase{padding:0 4px;font-size:13px}}
 .palette{display:flex;align-items:center;justify-content:center;gap:clamp(6px,1vw,13px);padding-top:14px}
 .palette button{width:clamp(28px,7vw,38px);min-height:0;aspect-ratio:1;border-radius:50%;color:#212134}
 .palette [aria-pressed=true]{outline:2px solid #ffca91;outline-offset:3px}

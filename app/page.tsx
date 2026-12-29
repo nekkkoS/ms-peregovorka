@@ -3,12 +3,12 @@ import {useEffect,useRef,useState} from "react";
 import {Flame,ChevronLeft,ChevronRight,Users,Link2,Mic,MicOff,Volume2,VolumeX,LogOut,MessageCircle,Send,Armchair,X,Check,Footprints,Presentation} from "lucide-react";
 import {effects} from "./effects";
 import {Editor} from "./board";
-import {animals,Chat,Player,Stroke} from "./model";
+import {animals,Chat,Player,BoardChange} from "./model";
 import {sceneView} from "./scene";
 import {voice} from "./voice";
 
 type View=ReturnType<typeof sceneView>;
-type Session={stop:()=>void; send:(s:string)=>void; draw:(s:Stroke)=>void; sound?:ReturnType<typeof voice>; player:Player};
+type Session={stop:()=>void; send:(s:string)=>void; draw:(s:BoardChange)=>void; sound?:ReturnType<typeof voice>; player:Player};
 export default function Camp(){
   const canvas=useRef<HTMLCanvasElement>(null);
   const labels=useRef<HTMLDivElement>(null);
@@ -30,13 +30,16 @@ export default function Camp(){
   const [unread,setUnread]=useState(0);
   const [mic,setMic]=useState(false);
   const [busy,setBusy]=useState(false);
-  const [listen,setListen]=useState(true);
+  const [mixer,setMixer]=useState(false);
+  const [voices,setVoices]=useState(100);
+  const [background,setBackground]=useState(35);
   const [status,setStatus]=useState("");
   const [error,setError]=useState("");
   const [copied,setCopied]=useState(false);
   const showChat=useRef(false);
   useEffect(()=>{
     ambient.current=effects();
+    ambient.current.setVolume(35/100);
     try{
       view.current=sceneView(canvas.current!,labels.current!);
       setReady(true);
@@ -46,7 +49,7 @@ export default function Camp(){
     return ()=>{
       window.removeEventListener("pagehide",exit);
       exit();
-      ambient.current?.stop();
+      ambient.current?.dispose();
       view.current?.dispose();
     };
   },[]);
@@ -54,6 +57,7 @@ export default function Camp(){
   useEffect(()=>{if(open) bottom.current?.scrollIntoView()},[open,chat]);
   function toggleBoard(value:boolean){
     if(value) toggleChat(false);
+    setMixer(false);
     setDrawing(value);
     view.current?.controls(!value);
   }
@@ -71,11 +75,11 @@ export default function Camp(){
     const player:Player={id,name:name.trim(),avatar,x:Math.round(390*Math.sin(angle)),z:Math.round(390*Math.cos(angle)),yaw:Math.round((angle-Math.PI)*100),mic:false,seat:-1,roast:0};
     const signals:{target:string;data:string}[]=[];
     const queue:string[]=[];
-    const strokes:Stroke[]=[];
+    const strokes:BoardChange[]=[];
     let boardCursor=0;
     let cursor=0, timer=0, first=true, running=false;
     let sound:Session["sound"];
-    try{sound=voice(id,(target,data)=>signals.push({target,data}),setStatus)}
+    try{sound=voice(id,(target,data)=>signals.push({target,data}),setStatus);sound.setVolume(voices/100)}
     catch{setStatus("Голосовой чат недоступен в этом браузере")}
     view.current?.connect(key=>!!sound?.speaking(key),seat=>{
       setSeated(seat>=0);
@@ -97,7 +101,7 @@ export default function Camp(){
       setChat([]);
       setDraft("");
       setMic(false);
-      setListen(true);
+      setMixer(false);
       setBusy(false);
       setStatus("");
       setError("");
@@ -168,7 +172,10 @@ export default function Camp(){
     }catch{setError("Разрешите доступ к микрофону в настройках браузера.");}
     finally{setBusy(false)}
   }
-  function change(i:number){setAvatar((i+animals.length)%animals.length)}
+  function change(i:number){
+    ambient.current?.select();
+    setAvatar((i+animals.length)%animals.length);
+  }
   async function copy(){
     try{
       await navigator.clipboard.writeText(location.href);
@@ -228,10 +235,30 @@ export default function Camp(){
         </form>
       </aside>}
       {drawing && view.current && session.current && <Editor board={view.current.board} send={session.current.draw} close={()=>toggleBoard(false)}/>}
-      {seated && !drawing && <button className="roast" onClick={roast}><Flame/>{roasting?"Убрать маршмеллоу":"Жарить маршмеллоу"}</button>}
+      {seated && !drawing && !mixer && <button className="roast" onClick={roast}><Flame/>{roasting?"Убрать маршмеллоу":"Жарить маршмеллоу"}</button>}
+      {mixer && <section className="mixer" aria-label="Громкость">
+        <label>Голоса игроков <output>{voices}%</output>
+          <input aria-label="Голоса игроков" type="range" min="0" max="100" value={voices} onChange={e=>{
+            const value=e.target.valueAsNumber;
+            setVoices(value);
+            session.current?.sound?.setVolume(value/100);
+          }}/>
+        </label>
+        <label>Фоновые звуки <output>{background}%</output>
+          <input aria-label="Фоновые звуки" type="range" min="0" max="100" value={background} onChange={e=>{
+            const value=e.target.valueAsNumber;
+            setBackground(value);
+            ambient.current?.setVolume(value/100);
+            if(value>0) ambient.current?.play();
+          }}/>
+        </label>
+      </section>}
       <footer>
         <button className={mic?"active":""} disabled={busy} aria-label={mic?"Выключить микрофон":"Включить микрофон"} onClick={toggleMic}>{mic?<Mic/>:<MicOff/>}</button>
-        <button aria-label="Звук" onClick={()=>{ambient.current?.listen(!listen);session.current?.sound?.listen(!listen);setListen(!listen)}}>{listen?<Volume2/>:<VolumeX/>}</button>
+        <button aria-label="Звук" aria-expanded={mixer} className={mixer?"active":""} onClick={()=>{
+          if(!mixer){toggleBoard(false);toggleChat(false)}
+          setMixer(!mixer);
+        }}>{voices||background?<Volume2/>:<VolumeX/>}</button>
         <button aria-label="Сесть или встать" onClick={()=>view.current?.seat()}><Armchair/></button>
         <button aria-label="Чат" className={open?"active":""} onClick={()=>toggleChat(!open)}><MessageCircle/>{unread>0&&<small>{unread}</small>}</button>
         <button aria-label="Открыть доску" className={drawing?"active":""} onClick={()=>toggleBoard(!drawing)}><Presentation/></button>

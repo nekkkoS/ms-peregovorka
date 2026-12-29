@@ -75,7 +75,7 @@ export function forest(scene:T.Scene) {
   }
   for(let i=0;i<175;i++){
     const a=random()*6.28;
-    const r=8.2+random()*15;
+    const r=13.5+random()*11;
     if(Math.cos(a)<-.86 && r<18) continue;
     const h=3.6+random()*6;
     const x=Math.sin(a)*r,z=Math.cos(a)*r;

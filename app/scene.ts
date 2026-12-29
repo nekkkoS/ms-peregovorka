@@ -163,9 +163,10 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     }else{
       move(dt);
       if(me.roast) me.roast=Math.min(60000,me.roast+Math.round(dt*1000));
-      const size=Math.max(9.6,10.6/camera.aspect);
+      const size=T.MathUtils.clamp(10.6/camera.aspect,9.6,16);
+      const elevation=Math.max(pitch,Math.acos(Math.min(1,9.4/size)));
       target.lerp(point.set(me.x/320,1.05,me.z/320),1-Math.exp(-dt*6));
-      camera.position.set(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch)).multiplyScalar(size).add(target);
+      camera.position.set(Math.sin(angle)*Math.cos(elevation),Math.sin(elevation),Math.cos(angle)*Math.cos(elevation)).multiplyScalar(size).add(target);
       camera.lookAt(target);
       camera.updateMatrixWorld();
       for(const c of cast.values()){
