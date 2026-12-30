@@ -21,50 +21,45 @@ export function effects(){
   const camp=new Audio("/camp.m4a");
   camp.loop=true;
   camp.preload="none";
-  const nextKey=shuffle(12);
   const nextStep=shuffle(16);
   let context:AudioContext|undefined;
   let gain:GainNode|undefined;
   let level=0;
-  const samples={
-    keys:fetch("/keys.wav").then(r=>r.arrayBuffer()).catch(()=>undefined),
-    steps:fetch("/steps.wav").then(r=>r.arrayBuffer()).catch(()=>undefined),
-  };
-  const buffers:Partial<Record<keyof typeof samples,AudioBuffer>>={};
+  const samples=fetch("/steps.wav").then(r=>r.arrayBuffer()).catch(()=>undefined);
+  let buffer:AudioBuffer|undefined;
   function setVolume(value:number){
     level=value;
     camp.volume=value;
     if(gain) gain.gain.value=value*.75;
   }
-  function playSample(bank:keyof typeof samples,index:number,distance=0){
-    if(!level || !window.AudioContext) return;
+  function play(){
+    camp.play().catch(()=>{});
+    if(!window.AudioContext) return;
     if(!context){
       context=new AudioContext();
       gain=context.createGain();
       gain.gain.value=level*.75;
       gain.connect(context.destination);
       const audio=context;
-      for(const name of ["keys","steps"] as const){
-        samples[name].then(data=>data && audio.decodeAudioData(data)).then(decoded=>{
-          buffers[name]=decoded;
-          if(decoded && context===audio && name===bank) playSample(bank,index,distance);
-        }).catch(()=>{});
-      }
+      samples.then(data=>data && audio.decodeAudioData(data)).then(decoded=>{
+        if(context===audio) buffer=decoded;
+      }).catch(()=>{});
     }
     if(context.state==="suspended") context.resume().catch(()=>{});
-    const buffer=buffers[bank];
-    if(!buffer) return;
-    const duration=bank==="keys"?.15:.36;
+  }
+  function step(distance:number){
+    if(!level || !buffer || !context || !gain) return;
+    const duration=.36;
     const source=context.createBufferSource();
     source.buffer=buffer;
     const volume=context.createGain();
     volume.gain.value=1/(1+distance*.6);
-    source.connect(volume).connect(gain!);
-    source.start(0,index*duration,duration);
+    source.connect(volume).connect(gain);
+    source.start(0,nextStep()*duration,duration);
   }
   return {
     setVolume,
-    play(){camp.play().catch(()=>{})},
+    play,
     stop(){
       camp.pause();
       camp.currentTime=0;
@@ -74,8 +69,6 @@ export function effects(){
       context?.close();
       context=undefined;
     },
-    select(){playSample("keys",12)},
-    tap(){playSample("keys",nextKey())},
-    step(distance:number){playSample("steps",nextStep(),distance)}
+    step
   };
 }

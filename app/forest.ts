@@ -1,7 +1,6 @@
 import * as T from "three";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {logs} from "./model";
-import {shore} from "./water";
 
 export function forest(scene:T.Scene) {
   let seed=183;
@@ -61,9 +60,7 @@ export function forest(scene:T.Scene) {
   }
   const cylinder=(a:number,b:number,h:number,n=8)=>new T.CylinderGeometry(a,b,h,n);
   const rock=(r:number,h:number)=>new T.DodecahedronGeometry(r).scale(1,h,1);
-  add(cylinder(shore,shore+.7,1,64),"#484c38",0,-.52,0);
-  const bank=new T.RingGeometry(12.8,38,96);
-  add(bank,"#36443d",0,-.09,0,-Math.PI/2);
+  add(cylinder(38,39,1,96),"#484c38",0,-.52,0);
   add(cylinder(3.75,3.8,.05,36),"#806047",0,-.02,0);
   for(let i=0;i<48;i++){
     const a=i*2.4;
@@ -72,11 +69,11 @@ export function forest(scene:T.Scene) {
     add(cylinder(0,7+random()*6,h,7),"#373252",Math.sin(a)*r,h/2-1,Math.cos(a)*r,0,a);
     add(cylinder(0,2.7,h*.28,7),"#dfadba",Math.sin(a)*r,h*.86-1,Math.cos(a)*r,0,a);
   }
-  for(let i=0;i<175;i++){
+  for(let i=0;i<210;i++){
     const a=random()*6.28;
-    const r=13.5+random()*11;
-    if(Math.cos(a)<-.86 && r<18) continue;
-    const h=3.6+random()*6;
+    const r=8.2+random()*16;
+    if(Math.cos(a)<-.86 && r<16) continue;
+    const h=r<13.5?2.2+random()*1.4:3.6+random()*6;
     const x=Math.sin(a)*r,z=Math.cos(a)*r;
     add(cylinder(.12,.23,h*.55),"#402b2b",x,h*.15,z);
     for(let j=0;j<3;j++){
@@ -84,7 +81,7 @@ export function forest(scene:T.Scene) {
     }
   }
   for(let i=0;i<500;i++){
-    const a=random()*6.28, r=3.9+random()*3;
+    const a=random()*6.28, r=3.9+random()*5;
     const x=Math.sin(a)*r,z=Math.cos(a)*r;
     const h=.1+random()*.25;
     add(cylinder(0,.067,h,4),random()>.5?"#7c8847":"#445d39",x,h/2,z,0,a,random()-.5);

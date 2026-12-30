@@ -2,7 +2,7 @@ import * as T from "three";
 import {animal} from "./animals";
 import {forest} from "./forest";
 import {Player,seats,logs,animals,Action,Motion} from "./model";
-import {water} from "./water";
+import {pebbles} from "./pebbles";
 import {whiteboard} from "./board";
 
 function collide(x:number,z:number){
@@ -24,7 +24,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(45,1,.05,115);
   const animate=forest(scene);
-  const lake=water(scene);
+  const stones=pebbles(scene);
   const board=whiteboard();
   board.group.visible=false;
   scene.add(board.group);
@@ -56,7 +56,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     if(m.action==="jump") jumps.set(id,now);
     else {
       throws.set(id,now);
-      lake.toss(m,now+.18);
+      stones.toss(m,now+.18);
     }
   }
   function action(type:Action){
@@ -124,7 +124,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     me=self;
     preview.visible=!me;
     board.group.visible=!!me;
-    if(!me){board.reset();lake.reset();reset()}
+    if(!me){board.reset();stones.reset();reset()}
     for(const [id,c] of cast){
       if(players.some(p=>p.id===id)) continue;
       scene.remove(c.body);
@@ -179,7 +179,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
     const t=now/1000,dt=Math.min(.06,(now-last)/1000);
     last=now;
     animate(t);
-    lake.animate(t,!!me);
+    stones.animate(t);
     if(!me){
       const mobile=camera.aspect<.86;
       const d=mobile?7:6;

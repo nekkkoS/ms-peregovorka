@@ -69,7 +69,6 @@ export default function Camp(){
   }
   function join(){
     if(!ready || !name.trim() || session.current) return;
-    ambient.current?.tap();
     ambient.current?.play();
     const id=crypto.randomUUID(),secret=crypto.randomUUID();
     const angle=Math.random()*6.28;
@@ -180,7 +179,6 @@ export default function Camp(){
     finally{setBusy(false)}
   }
   function change(i:number){
-    ambient.current?.select();
     setAvatar((i+animals.length)%animals.length);
   }
   async function copy(){
@@ -207,7 +205,7 @@ export default function Camp(){
         <div className="eyebrow"><i/> Лесная поляна</div>
         <h1>Новогодний тимбилдинг</h1>
         <label htmlFor="nickname">Ваш никнейм</label>
-        <input id="nickname" autoComplete="nickname" value={name} onChange={e=>{setName(e.target.value);ambient.current?.tap()}} placeholder="Как вас зовут?" maxLength={20} required/>
+        <input id="nickname" autoComplete="nickname" value={name} onChange={e=>setName(e.target.value)} placeholder="Как вас зовут?" maxLength={20} required/>
         <div className="choose">Выберите аватар</div>
         <div className="options">{animals.map((a,i)=><button type="button" aria-label={a} key={a} aria-pressed={i===avatar} onClick={()=>change(i)}>{["🦊","🐻","🐰","🦝","🐱","🐼","🐺","🦌","🐧","🦉","⛄","🧙"][i]}</button>)}</div>
         <button className="primary" disabled={!ready||!name.trim()}><Flame fill="currentColor"/>Войти в лобби</button>
@@ -241,7 +239,7 @@ export default function Camp(){
           {chat.map(m=><div key={m.id}><strong>{m.name}</strong>{m.payload}</div>)}<div ref={bottom}/>
         </div>
         <form onSubmit={e=>{e.preventDefault();if(draft.trim()){session.current?.send(draft.trim());setDraft("")}}}>
-          <input aria-label="Сообщение" placeholder="Сообщение…" value={draft} maxLength={400} onChange={e=>{setDraft(e.target.value);ambient.current?.tap()}}/>
+          <input aria-label="Сообщение" placeholder="Сообщение…" value={draft} maxLength={400} onChange={e=>setDraft(e.target.value)}/>
           <button aria-label="Отправить" disabled={!draft.trim()}><Send/></button>
         </form>
       </aside>}
