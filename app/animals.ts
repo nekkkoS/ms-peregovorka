@@ -1,4 +1,5 @@
 import * as T from "three";
+import {goldenTime,burnTime} from "./model";
 
 const fur = ["#ee792e","#995338","#e6d5c6","#878181","#dab27e","#f1e5cb","#6b829b","#bc713a","#31394a","#9f6647","#ecf9ff","#51498a"];
 const scarf = ["#25877b","#d74e38","#a362bf","#3a80b6","#b24232","#498955","#c44634","#197873","#ff9254","#379b88","#dc4345","#f6b244"];
@@ -131,7 +132,15 @@ export function animal(kind:number) {
   candy.rotation.x=Math.PI/2;
   stick.add(candy);
   stick.visible=false;
-  const toast=new T.Color("#b26a33");
+  const toast=new T.Color("#e8a14c");
+  const charred=new T.Color("#231b20");
+  const smoke=Array.from({length:5},()=>{
+    const puff=new T.Mesh(ball,new T.MeshBasicMaterial({color:0x615c66,transparent:true,depthWrite:false}));
+    puff.visible=false;
+    body.add(puff);
+    return puff;
+  });
+  const tip=new T.Vector3();
   const phase=Math.random()*6.28;
   function animate(t:number,walking:boolean,sitting:boolean,roast:number,speaking:boolean,air=0,toss=0){
     const step=walking?Math.sin(t*14):0;
@@ -152,11 +161,26 @@ export function animal(kind:number) {
     else arms.forEach(arm=>arm.rotation.z=0);
     if(toss) arms[1].rotation.x=-toss*2.3;
     stick.visible=!!roast;
+    const burn=T.MathUtils.clamp((roast-goldenTime)/(burnTime-goldenTime),0,1);
+    const smoking=roast>burnTime-6000;
+    smoke.forEach(puff=>puff.visible=smoking);
     if(roast){
       arms[1].rotation.x=-1.38+.12*Math.sin(t*2.1);
       stick.rotation.set(1.12+arms[1].rotation.x*-1-1.38+.07*Math.sin(t*2),-.22,0);
 
-      candy.material.color.set(white).lerp(toast,Math.min(1,roast/18000));
+      candy.material.color.set(white).lerp(toast,Math.min(1,roast/goldenTime)).lerp(charred,burn);
+      if(smoking){
+        tip.copy(candy.position).applyQuaternion(stick.quaternion).add(stick.position);
+        tip.applyQuaternion(arms[1].quaternion).add(arms[1].position);
+        smoke.forEach((puff,i)=>{
+          const age=(t*.9+i/smoke.length)%1;
+          puff.position.copy(tip);
+          puff.position.y+=.13+age*.85;
+          puff.position.x+=age*.12*Math.sin(t*2+i);
+          puff.scale.setScalar(.045+.12*age);
+          puff.material.opacity=(1-age)*.48;
+        });
+      }
     }
   }
   return {body,animate,height:[2.19,2.19,2.56,2.19,2.19,2.19,2.19,2.37,2.02,2.2,2.32,2.48][kind]};

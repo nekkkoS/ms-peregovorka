@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Eraser,X} from "lucide-react";
 import * as T from "three";
-import {colors,Stroke,BoardChange} from "./model";
+import {colors,Stroke,BoardChange,boardFrame} from "./model";
 
 export function whiteboard(){
   const canvas=document.createElement("canvas");
@@ -11,13 +11,13 @@ export function whiteboard(){
   const texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;
   const group=new T.Group();
-  group.position.set(0,2.15,-5.35);
+  group.position.set(boardFrame.x,boardFrame.y,boardFrame.z);
   function box(x:number,y:number,z:number,w:number,h:number,d:number,color:number){
     const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color}));
     mesh.position.set(x,y,z);
     group.add(mesh);
   }
-  box(0,0,0,4.98,3.18,.12,0xbbbcca);
+  box(0,0,0,boardFrame.width,boardFrame.height,boardFrame.depth,0xbbbcca);
   box(0,-1.58,.13,4.95,.065,.3,0x9499a4);
   for(const side of [-1,1]){
     box(side*2.16,-1.85,-.15,.105,1.9,.14,0x9698a3);

@@ -1,7 +1,7 @@
 import * as T from "three";
 import {animal} from "./animals";
 import {forest} from "./forest";
-import {Player,seats,logs,animals,Action,Motion} from "./model";
+import {Player,seats,logs,animals,Action,Motion,boardFrame,burnTime} from "./model";
 import {pebbles} from "./pebbles";
 import {whiteboard} from "./board";
 
@@ -14,7 +14,8 @@ function collide(x:number,z:number){
     if(a<b){x+=Math.sign(u)*a*cos;z+=Math.sign(u)*a*sin}
     else {x+=(v<0?-b:b)*sin;z-=(v<0?-b:b)*cos}
   }
-  if(Math.abs(x)<284 && Math.abs(z+535)<51) z=z< -535?-586:-484;
+  const boardZ=boardFrame.z*100;
+  if(Math.abs(x)<boardFrame.width*50+35 && Math.abs(z-boardZ)<51) z=boardZ+(z<boardZ?-51:51);
   return {x:Math.round(x),z:Math.round(z)};
 }
 
@@ -194,7 +195,7 @@ export function sceneView(canvas:HTMLCanvasElement, labels:HTMLElement) {
       model.animate(t,false,false,0,false);
     }else{
       move(dt);
-      if(me.roast) me.roast=Math.min(60000,me.roast+Math.round(dt*1000));
+      if(me.roast) me.roast=Math.min(burnTime,me.roast+Math.round(dt*1000));
       const size=T.MathUtils.clamp(11.4/camera.aspect,10.6,16);
       const elevation=Math.max(pitch,Math.acos(Math.min(1,9.4/size)));
       target.lerp(point.set(me.x/320,1.05,me.z/320),1-Math.exp(-dt*6));

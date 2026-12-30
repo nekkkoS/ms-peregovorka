@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import {Flame,ChevronLeft,ChevronRight,Users,Link2,Mic,MicOff,Volume2,VolumeX,LogOut,MessageCircle,Send,Armchair,X,Check,Footprints,Presentation,ArrowUpFromLine,Orbit} from "lucide-react";
 import {effects} from "./effects";
 import {Editor} from "./board";
-import {animals,Chat,Player,BoardChange,Action} from "./model";
+import {animals,Chat,Player,BoardChange,Action,goldenTime,burnTime} from "./model";
 import {sceneView} from "./scene";
 import {voice} from "./voice";
 
@@ -244,7 +244,12 @@ export default function Camp(){
         </form>
       </aside>}
       {drawing && view.current && session.current && <Editor board={view.current.board} send={session.current.draw} close={()=>toggleBoard(false)}/>}
-      {seated && !drawing && !mixer && <button className="roast" onClick={roast}><Flame/>{roasting?"Убрать маршмеллоу":"Жарить маршмеллоу"}</button>}
+      {seated && !drawing && !mixer && <button className="roast" onClick={roast}>
+        <Flame/>{roasting?"Убрать маршмеллоу":"Жарить маршмеллоу"}
+        {roasting && <span className="roast-status" role="status">
+          {(session.current?.player.roast??0)>=burnTime?"Сгорело":(session.current?.player.roast??0)>=goldenTime?"Готово":"Подрумянивается"}
+        </span>}
+      </button>}
       {mixer && <section className="mixer" aria-label="Громкость">
         <label>Голоса игроков <output>{voices}%</output>
           <input aria-label="Голоса игроков" type="range" min="0" max="100" value={voices} onChange={e=>{

@@ -74,6 +74,7 @@ p{font-size:15px;color:#ffcb9a}
 .palette [aria-pressed=true]{outline:2px solid #ffca91;outline-offset:3px}
 .roast{position:absolute;bottom:max(105px,15vh);left:50%;transform:translateX(-50%);white-space:nowrap;background:#ffb074;color:#271931;font-weight:700;padding:0 18px}
 .roast:hover:not(:disabled){transform:translateX(-50%);background:#ffd799}
+.roast-status{position:absolute;bottom:calc(100% + 6px);background:#211b2ee8;color:#fff4e1;border-radius:16px;padding:5px 12px;font-size:14px}
 .lobby .notice{bottom:max(160px,22vh)}
 .help,.notice{position:absolute;left:50%;transform:translateX(-50%);border-radius:20px;text-align:center;font-size:14px;padding:10px 18px;white-space:nowrap}
 .help{bottom:4vh;left:3vw;transform:none;display:grid;gap:4px;text-align:left;font-size:13px}
